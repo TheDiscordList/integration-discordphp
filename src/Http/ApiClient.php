@@ -102,15 +102,13 @@ final class ApiClient
 
     private function throttle(ResponseInterface $response, bool $heartbeat): Outcome
     {
-        $retryAfter = $response->getHeaderLine('Retry-After');
-        $seconds = is_numeric($retryAfter) && (float) $retryAfter > 0 ? (float) $retryAfter : self::DEFAULT_RETRY_AFTER;
-        $reset = $response->getHeaderLine('X-RateLimit-Reset');
-        if (is_numeric($reset)) {
-            // A Unix timestamp, so the one comparison that needs the wall clock.
-            $seconds = max($seconds, (float) $reset - microtime(true));
+        $seconds = (float) $response->getHeaderLine('Retry-After');
+        if ($seconds <= 0) {
+            // A Unix timestamp, so it needs the wall clock, and a slow one would stretch the wait.
+            $seconds = (float) $response->getHeaderLine('X-RateLimit-Reset') - microtime(true);
         }
 
-        $wait = min($seconds, self::MAX_RETRY_AFTER) + mt_rand(0, (int) (self::RETRY_JITTER * 1000)) / 1000;
+        $wait = min($seconds > 0 ? $seconds : self::DEFAULT_RETRY_AFTER, self::MAX_RETRY_AFTER) + mt_rand(0, (int) (self::RETRY_JITTER * 1000)) / 1000;
         if (! $heartbeat) {
             $this->suspendedUntil = ($this->clock)() + $wait;
         }
