@@ -69,6 +69,7 @@ the total:
 ```php
 Autoposter::attach($discord, getenv('TDL_TOKEN') ?: null, [
     // Runs on the bot's event loop: anything that does I/O returns a promise of the int.
+    // One that has not settled after 30 seconds skips that post.
     'serverCount' => fn () => $redis->get('bot:guilds')->then(fn ($guilds) => (int) $guilds),
 ]);
 ```
@@ -162,9 +163,11 @@ A `PostResult` with `ok === false` and a `skipped` reason (`unchanged`,
 `min-gap`, `not-elected`, `suspended`, `plan`, `empty`, …) means nothing was
 sent, which is usually correct rather than a failure.
 
-An explicit `postX()` also re-arms a publisher that disabled itself, so you can
-retry after fixing a token or a listing id without restarting. `stop()` cancels
-every timer and detaches every listener; `$discord->close()` does the same.
+An explicit `postX()` also re-arms the publisher behind it when that one
+disabled itself, so you can retry after fixing a listing (`404`, `409`) without
+restarting. The token is read once: with a new one, `stop()` the poster and
+attach again. `stop()` cancels every timer and detaches every listener;
+`$discord->close()` does the same.
 
 ## Webhooks
 
@@ -209,11 +212,13 @@ Route::post('/webhooks/tdl', function (Request $request) {
         return response()->noContent(400);
     }
 
-    if (! Cache::add('tdl:'.$request->header('X-TDL-Delivery'), true, now()->addDay())) {
+    $delivery = 'tdl:'.$request->header('X-TDL-Delivery');
+    if (Cache::has($delivery)) {
         return response()->noContent(); // a retry we already handled
     }
 
     ProcessTdlEvent::dispatch($event);
+    Cache::put($delivery, true, now()->addDay()); // last, so a dispatch that fails gets its retry
 
     return response()->noContent();
 });
@@ -295,7 +300,8 @@ enqueue time, not send time, so never use it for freshness.
 - **Register an exact `https://` URL with no redirect.** The sender treats 3xx
   as a failure.
 - **Deduplicate on `X-TDL-Delivery`.** It is stable across all retries of one
-  delivery. A manual "redeliver" from the UI mints a new id on purpose.
+  delivery. A manual "redeliver" from the UI mints a new id on purpose. Record
+  it after the work, not before: a callback that throws has to get its retry.
 - **Answer fast.** Queue slow work; PHP cannot answer early and keep going.
 - **Rotating the secret has no grace window.** Deliveries already queued under
   the old secret become unverifiable.
@@ -307,12 +313,12 @@ enqueue time, not send time, so never use it for freshness.
   derived per request, so a bot can gain it mid-run.
 - **Stats and commands share a rate limit.** The API counts them against one
   60/min budget per bot. On a `429` from either this package suspends both for
-  `Retry-After` (or until `X-RateLimit-Reset`; 60s without either, at most an
-  hour) plus up to 2s of jitter. Heartbeats have their own limit and ignore the
+  `Retry-After` (without it until `X-RateLimit-Reset`; 60s without either, at
+  most an hour) plus up to 2s of jitter. Heartbeats have their own limit and ignore the
   suspension, since a stale number beats a false "down" on your status page, so
   a `429` on a heartbeat delays only that heartbeat.
-- **`401` disables everything.** One log line, every publisher stops; fix the
-  token and call any `postX()` to resume.
+- **`401` disables everything.** One log line, every publisher stops; attach
+  again with a working token.
 - **`404` never means "bad token".** It means the id is unknown or belongs to a
   server listing. That publisher disables itself; set `botId` if your
   application id differs from your bot's user id.
