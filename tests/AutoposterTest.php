@@ -649,6 +649,19 @@ final class AutoposterTest extends TestCase
         $this->assertSame(5, $this->transport->to('stats')[1]['body']['server_count']);
     }
 
+    public function test_a_guild_join_during_a_post_that_waits_is_posted_after_it(): void
+    {
+        $this->transport->respond('stats', new Response(429, ['Retry-After' => '120']));
+        $this->poster();
+        $this->discord->fireInit();
+        $this->loop->advance(10);
+        $this->discord->guildCache['g4'] = true;
+        $this->discord->emit('GUILD_CREATE', [(object) ['id' => 'g4'], $this->discord, null]);
+
+        $this->loop->advance(120);
+        $this->assertSame([3, 3, 4], array_column(array_column($this->transport->to('stats'), 'body'), 'server_count'));
+    }
+
     public function test_unavailable_guilds_still_count(): void
     {
         $this->poster();

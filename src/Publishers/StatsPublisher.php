@@ -125,15 +125,15 @@ final class StatsPublisher extends Publisher
     /** @return PromiseInterface<PostResult>|PostResult */
     private function publish(bool $manual): PromiseInterface|PostResult
     {
+        if ($this->inFlight) {
+            return PostResult::skipped('in-flight');
+        }
         $this->debounceCap = 0.0;
         if ($this->stopped) {
             return PostResult::skipped('stopped');
         }
         if (! $manual && $this->disabledReason !== null) {
             return PostResult::skipped('disabled');
-        }
-        if ($this->inFlight) {
-            return PostResult::skipped('in-flight');
         }
 
         $now = $this->ctx->now();
@@ -183,6 +183,10 @@ final class StatsPublisher extends Publisher
             })
             ->finally(function (): void {
                 $this->inFlight = false;
+                // A guild change that came due during this post was skipped as in-flight.
+                if ($this->debounceCap !== 0.0) {
+                    $this->onGuildChange();
+                }
             });
     }
 
