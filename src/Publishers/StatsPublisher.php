@@ -9,6 +9,7 @@ use React\Promise\PromiseInterface;
 use TheDiscordList\DiscordPHP\PostResult;
 use Throwable;
 
+use function React\Promise\race;
 use function React\Promise\resolve;
 
 /**
@@ -22,6 +23,9 @@ final class StatsPublisher extends Publisher
 
     /** Republish an unchanged count this often, so a listing never looks abandoned. */
     public const FORCE_AFTER = 1800.0;
+
+    /** A `serverCount` promise that never settles would hold back every later post. */
+    public const MEASURE_TIMEOUT = 30.0;
 
     private readonly float $interval;
 
@@ -205,13 +209,13 @@ final class StatsPublisher extends Publisher
             return resolve(null);
         }
 
-        return resolve($value)->then(
+        return race([$this->sleep(self::MEASURE_TIMEOUT), resolve($value)->then(
             fn (mixed $count): ?int => is_int($count) && $count >= 0 ? $count : null,
             function (Throwable $error): ?int {
                 $this->unexpected($error);
 
                 return null;
             },
-        );
+        )]);
     }
 }

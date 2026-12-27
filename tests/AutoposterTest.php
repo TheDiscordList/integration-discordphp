@@ -10,6 +10,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\Http\Message\Response;
+use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use RuntimeException;
 use TheDiscordList\DiscordPHP\Autoposter;
@@ -215,6 +216,19 @@ final class AutoposterTest extends TestCase
 
         $this->assertSame([], $this->transport->to('stats'));
         $this->assertSame('stats: redis down', $this->firstError()->getMessage());
+    }
+
+    public function test_a_server_count_that_never_settles_is_dropped_after_30_seconds(): void
+    {
+        $calls = 0;
+        $poster = $this->poster(['serverCount' => function () use (&$calls): PromiseInterface {
+            return ++$calls === 1 ? (new Deferred)->promise() : resolve(7);
+        }]);
+        $post = $poster->postStats();
+        $this->loop->advance(30);
+
+        $this->assertSame('unmeasurable', $this->settle($post)->skipped);
+        $this->assertTrue($this->settle($poster->postStats())->ok);
     }
 
     /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
