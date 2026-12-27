@@ -266,10 +266,17 @@ timeout is never hit. A synchronous PSR-15 `handle()` cannot wait and answers
 | `server.joined` | servers only | `joined_at`, `user` |
 | `bot.added` | bots | `added_at`, `user` |
 | `bot.stats_reported` | bots | `guild_count`, `shard_count`, `reported_at` |
+| `post.published` | servers, bots | `title`, `excerpt`, `emoji`, `tag`, `url`, `published_at`, `user` |
+| `bot.incident_opened`, `bot.incident_updated`, `bot.incident_resolved` | bots with a status page | `incident_id`, `title`, `message`, `state`, `severity`, `cluster_id`, `automatic`, `started_at`, `resolved_at`, `status_url` |
 | `webhook.ping` | both | `message` |
 
 Every payload carries `id`, `event`, `created_at`, `listing` (`id`, `type`,
 `name`, `url`) and `data`. `user` is `null` or `id`, `username`, `avatar`.
+
+An incident's `state` is `investigating`, `identified`, `monitoring` or
+`resolved`, and its `severity` `down`, `degraded` or `none`. `cluster_id` is
+`null` for the whole bot, `resolved_at` until it is resolved, and `status_url`
+while the status page is off. `automatic` is `true` when monitoring opened it.
 
 Two of them are not what their names suggest. `bot.added` is a **click** event,
 dispatched on the install hand-off; Discord never tells anyone whether the
