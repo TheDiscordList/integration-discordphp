@@ -288,6 +288,18 @@ final class AutoposterTest extends TestCase
         $this->assertSame([], $this->eventsNamed('disabled'));
     }
 
+    public function test_a_manual_beat_that_gets_past_a_403_puts_the_heartbeat_back_on_schedule(): void
+    {
+        $this->transport->respond('heartbeat', new Response(403));
+        $poster = $this->poster();
+        $this->discord->fireInit();
+        $this->loop->advance(60);
+
+        $this->assertTrue($this->settle($poster->postHeartbeat())->ok);
+        $this->loop->advance(35);
+        $this->assertCount(3, $this->transport->to('heartbeat'));
+    }
+
     public function test_404_disables_that_publisher_without_blaming_the_token(): void
     {
         $this->transport->respond('stats', new Response(404));

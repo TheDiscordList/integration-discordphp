@@ -181,6 +181,7 @@ abstract class Publisher
 
         switch ($outcome->kind) {
             case Outcome::OK:
+                $this->suspendedUntil = 0.0;
                 ($this->ctx->emit)('posted', [$kind, $outcome->status], '');
 
                 return new PostResult(true, $outcome->status);
