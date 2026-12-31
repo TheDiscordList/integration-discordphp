@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-31
+
 ### Added
 
 - `post.published`, `bot.incident_opened`, `bot.incident_updated` and
