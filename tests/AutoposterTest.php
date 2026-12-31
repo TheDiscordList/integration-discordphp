@@ -10,6 +10,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\Http\Message\Response;
+use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use RuntimeException;
 use TheDiscordList\DiscordPHP\Autoposter;
@@ -217,6 +218,19 @@ final class AutoposterTest extends TestCase
         $this->assertSame('stats: redis down', $this->firstError()->getMessage());
     }
 
+    public function test_a_server_count_that_never_settles_is_dropped_after_30_seconds(): void
+    {
+        $calls = 0;
+        $poster = $this->poster(['serverCount' => function () use (&$calls): PromiseInterface {
+            return ++$calls === 1 ? (new Deferred)->promise() : resolve(7);
+        }]);
+        $post = $poster->postStats();
+        $this->loop->advance(30);
+
+        $this->assertSame('unmeasurable', $this->settle($post)->skipped);
+        $this->assertTrue($this->settle($poster->postStats())->ok);
+    }
+
     /** @return iterable<string, array{array<string, mixed>, array<string, mixed>}> */
     public static function unknownClusterCounts(): iterable
     {
@@ -286,6 +300,18 @@ final class AutoposterTest extends TestCase
         $this->assertCount(2, $this->transport->to('heartbeat'));
         $this->assertSame(403, $this->firstError()->status);
         $this->assertSame([], $this->eventsNamed('disabled'));
+    }
+
+    public function test_a_manual_beat_that_gets_past_a_403_puts_the_heartbeat_back_on_schedule(): void
+    {
+        $this->transport->respond('heartbeat', new Response(403));
+        $poster = $this->poster();
+        $this->discord->fireInit();
+        $this->loop->advance(60);
+
+        $this->assertTrue($this->settle($poster->postHeartbeat())->ok);
+        $this->loop->advance(35);
+        $this->assertCount(3, $this->transport->to('heartbeat'));
     }
 
     public function test_404_disables_that_publisher_without_blaming_the_token(): void
@@ -635,6 +661,19 @@ final class AutoposterTest extends TestCase
         $this->loop->advance(0.2);
         $this->assertCount(2, $this->transport->to('stats'));
         $this->assertSame(5, $this->transport->to('stats')[1]['body']['server_count']);
+    }
+
+    public function test_a_guild_join_during_a_post_that_waits_is_posted_after_it(): void
+    {
+        $this->transport->respond('stats', new Response(429, ['Retry-After' => '120']));
+        $this->poster();
+        $this->discord->fireInit();
+        $this->loop->advance(10);
+        $this->discord->guildCache['g4'] = true;
+        $this->discord->emit('GUILD_CREATE', [(object) ['id' => 'g4'], $this->discord, null]);
+
+        $this->loop->advance(120);
+        $this->assertSame([3, 3, 4], array_column(array_column($this->transport->to('stats'), 'body'), 'server_count'));
     }
 
     public function test_unavailable_guilds_still_count(): void

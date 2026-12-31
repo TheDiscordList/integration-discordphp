@@ -9,6 +9,7 @@ use React\Promise\PromiseInterface;
 use TheDiscordList\DiscordPHP\PostResult;
 use Throwable;
 
+use function React\Promise\race;
 use function React\Promise\resolve;
 
 /**
@@ -22,6 +23,9 @@ final class StatsPublisher extends Publisher
 
     /** Republish an unchanged count this often, so a listing never looks abandoned. */
     public const FORCE_AFTER = 1800.0;
+
+    /** A `serverCount` promise that never settles would hold back every later post. */
+    public const MEASURE_TIMEOUT = 30.0;
 
     private readonly float $interval;
 
@@ -125,15 +129,15 @@ final class StatsPublisher extends Publisher
     /** @return PromiseInterface<PostResult>|PostResult */
     private function publish(bool $manual): PromiseInterface|PostResult
     {
+        if ($this->inFlight) {
+            return PostResult::skipped('in-flight');
+        }
         $this->debounceCap = 0.0;
         if ($this->stopped) {
             return PostResult::skipped('stopped');
         }
         if (! $manual && $this->disabledReason !== null) {
             return PostResult::skipped('disabled');
-        }
-        if ($this->inFlight) {
-            return PostResult::skipped('in-flight');
         }
 
         $now = $this->ctx->now();
@@ -183,6 +187,10 @@ final class StatsPublisher extends Publisher
             })
             ->finally(function (): void {
                 $this->inFlight = false;
+                // A guild change that came due during this post was skipped as in-flight.
+                if ($this->debounceCap !== 0.0) {
+                    $this->onGuildChange();
+                }
             });
     }
 
@@ -201,13 +209,13 @@ final class StatsPublisher extends Publisher
             return resolve(null);
         }
 
-        return resolve($value)->then(
+        return race([$this->sleep(self::MEASURE_TIMEOUT), resolve($value)->then(
             fn (mixed $count): ?int => is_int($count) && $count >= 0 ? $count : null,
             function (Throwable $error): ?int {
                 $this->unexpected($error);
 
                 return null;
             },
-        );
+        )]);
     }
 }

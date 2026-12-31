@@ -123,11 +123,18 @@ final class ApiClientTest extends TestCase
         $this->assertSame(Outcome::OK, $this->settle($client->post('/bots/42/stats', []))->kind);
     }
 
-    public function test_429_honours_a_later_rate_limit_reset(): void
+    public function test_429_takes_retry_after_over_a_reset_that_a_slow_host_clock_puts_far_away(): void
+    {
+        $this->transport->respond('stats', new Response(429, ['Retry-After' => '30', 'X-RateLimit-Reset' => (string) (time() + 900)]));
+
+        $this->assertLessThanOrEqual(32.0, $this->settle($this->client()->post('/bots/42/stats', []))->retryAfter);
+    }
+
+    public function test_429_honours_the_rate_limit_reset_when_retry_after_is_missing(): void
     {
         $client = $this->client();
         // A Unix timestamp, while the client's own clock is monotonic.
-        $this->transport->respond('stats', new Response(429, ['Retry-After' => '1', 'X-RateLimit-Reset' => (string) (time() + 300)]));
+        $this->transport->respond('stats', new Response(429, ['X-RateLimit-Reset' => (string) (time() + 300)]));
         $client->post('/bots/42/stats', []);
 
         $this->now += 298;

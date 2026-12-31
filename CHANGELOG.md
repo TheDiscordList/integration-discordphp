@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `post.published`, `bot.incident_opened`, `bot.incident_updated` and
+  `bot.incident_resolved` in the documented webhook events.
+
+### Fixed
+
+- A manual `postHeartbeat()` that gets past a `403` puts the heartbeat back on
+  schedule. It used to stay quiet for up to 30 minutes, which the status page
+  showed as an outage.
+- A `429` waits for `Retry-After` and reads `X-RateLimit-Reset` only without it,
+  so a slow host clock cannot stretch the wait.
+- A guild change that comes due while a stats post waits for its retry is posted
+  after it instead of at the next interval.
+- A `serverCount` promise that has not settled after 30 seconds skips that post.
+  One that never settled used to stop stats until a restart.
+
 ## [0.2.1] - 2026-11-12
 
 ### Fixed

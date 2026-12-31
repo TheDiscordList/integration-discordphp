@@ -181,6 +181,7 @@ abstract class Publisher
 
         switch ($outcome->kind) {
             case Outcome::OK:
+                $this->suspendedUntil = 0.0;
                 ($this->ctx->emit)('posted', [$kind, $outcome->status], '');
 
                 return new PostResult(true, $outcome->status);
@@ -240,7 +241,7 @@ abstract class Publisher
     }
 
     /** @return PromiseInterface<null> */
-    private function sleep(float $seconds): PromiseInterface
+    protected function sleep(float $seconds): PromiseInterface
     {
         /** @var Deferred<null> $deferred */
         $deferred = new Deferred;
