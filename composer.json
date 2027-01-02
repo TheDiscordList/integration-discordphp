@@ -31,9 +31,9 @@
     "require-dev": {
         "guzzlehttp/psr7": "^2.7",
         "laravel/pint": "^1.18",
-        "phpstan/phpstan": "^2.1",
-        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.4",
-        "psr/http-factory": "^1.0",
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^11.5 || ^12.5 || ^13.5",
+        "psr/http-factory": "^1.1",
         "psr/http-server-handler": "^1.0",
         "team-reflex/discord-php": "^10.1"
     },
